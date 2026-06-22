@@ -37,6 +37,9 @@ rcgen = { workspace = true, optional = true }
 openssl = { workspace = true, optional = true }
 tokio-openssl = { workspace = true, optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+tcp-info-sys = "0.1"
+
 [dev-dependencies]
 tracing-subscriber = "0.3"
 

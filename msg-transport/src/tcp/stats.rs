@@ -19,10 +19,8 @@ pub struct TcpStats {
     /// The round-trip time variance.
     pub rtt_variance: Duration,
     /// Total bytes sent on the socket.
-    #[cfg(target_os = "macos")]
     pub tx_bytes: u64,
     /// Total bytes received on the socket.
-    #[cfg(target_os = "macos")]
     pub rx_bytes: u64,
     /// Total sender retransmitted bytes on the socket.
     pub retransmitted_bytes: u64,
@@ -91,16 +89,16 @@ impl TryFrom<&TcpStream> for TcpStats {
     /// Gathers stats from the given TCP socket file descriptor, sourced from the OS with
     /// [`libc::getsockopt`].
     fn try_from(stream: &TcpStream) -> Result<Self, Self::Error> {
-        let info = getsockopt::<libc::tcp_info>(stream, libc::TCP_INFO)?;
+        let info = get_tcp_info(stream.as_raw_fd())?;
 
         Ok(info.into())
     }
 }
 
 #[cfg(target_os = "linux")]
-impl From<libc::tcp_info> for TcpStats {
-    /// Converts a [`libc::tcp_info`] into [`TcpStats`].
-    fn from(info: libc::tcp_info) -> Self {
+impl From<tcp_info_sys::TcpInfo> for TcpStats {
+    /// Converts a [`tcp_info_sys::TcpInfo`] into [`TcpStats`].
+    fn from(info: tcp_info_sys::TcpInfo) -> Self {
         // On Linux, tcpi_snd_cwnd is in segments; convert to bytes using snd_mss.
         let congestion_window = info.tcpi_snd_cwnd.saturating_mul(info.tcpi_snd_mss);
         // Local advertised receive window (bytes).
@@ -112,7 +110,11 @@ impl From<libc::tcp_info> for TcpStats {
 
         // Retransmissions
         let retransmitted_packets = info.tcpi_total_retrans as u64;
-        let retransmitted_bytes = retransmitted_packets.saturating_mul(info.tcpi_snd_mss as u64);
+        let retransmitted_bytes = if info.tcpi_bytes_retrans > 0 {
+            info.tcpi_bytes_retrans
+        } else {
+            retransmitted_packets.saturating_mul(info.tcpi_snd_mss as u64)
+        };
         // RTO is in microseconds.
         let retransmission_timeout = Duration::from_micros(info.tcpi_rto as u64);
 
@@ -121,6 +123,8 @@ impl From<libc::tcp_info> for TcpStats {
             receive_window,
             smoothed_rtt,
             rtt_variance,
+            tx_bytes: info.tcpi_bytes_sent,
+            rx_bytes: info.tcpi_bytes_received,
             retransmitted_bytes,
             retransmitted_packets,
             retransmission_timeout,
@@ -128,7 +132,13 @@ impl From<libc::tcp_info> for TcpStats {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn get_tcp_info(fd: std::os::fd::RawFd) -> std::io::Result<tcp_info_sys::TcpInfo> {
+    tcp_info_sys::get_tcp_info(fd).map_err(std::io::Error::other)
+}
+
 /// Helper function to get a socket option from a TCP stream.
+#[cfg(target_os = "macos")]
 fn getsockopt<T>(stream: &TcpStream, option: libc::c_int) -> std::io::Result<T> {
     let mut info = unsafe { std::mem::zeroed::<T>() };
     let mut len = std::mem::size_of::<T>() as libc::socklen_t;
