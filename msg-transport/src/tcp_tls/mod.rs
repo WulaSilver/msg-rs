@@ -189,7 +189,7 @@ impl TryFrom<&TcpTlsStream> for TcpStats {
     type Error = std::io::Error;
 
     fn try_from(stream: &TcpTlsStream) -> Result<Self, Self::Error> {
-        TcpStats::try_from(stream.get_ref())
+        TcpStats::try_from(stream.0.get_ref())
     }
 }
 

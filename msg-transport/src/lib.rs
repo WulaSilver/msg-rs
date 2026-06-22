@@ -152,7 +152,8 @@ where
             stats,
             _marker: PhantomData,
             next_refresh: Instant::now(),
-            refresh_interval: Duration::from_secs(2),
+            // Refresh on every I/O poll so post-request snapshots include transferred bytes.
+            refresh_interval: Duration::ZERO,
         }
     }
 

@@ -118,12 +118,19 @@ impl From<tcp_info_sys::TcpInfo> for TcpStats {
         // RTO is in microseconds.
         let retransmission_timeout = Duration::from_micros(info.tcpi_rto as u64);
 
+        // `tcpi_bytes_sent` is only populated on newer kernels; fall back to acked bytes.
+        let tx_bytes = if info.tcpi_bytes_sent > 0 {
+            info.tcpi_bytes_sent
+        } else {
+            info.tcpi_bytes_acked
+        };
+
         Self {
             congestion_window,
             receive_window,
             smoothed_rtt,
             rtt_variance,
-            tx_bytes: info.tcpi_bytes_sent,
+            tx_bytes,
             rx_bytes: info.tcpi_bytes_received,
             retransmitted_bytes,
             retransmitted_packets,
